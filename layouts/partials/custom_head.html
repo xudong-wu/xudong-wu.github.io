@@ -1,0 +1,35 @@
+<link rel="canonical" href="{{ .Permalink }}">
+{{ range .AllTranslations }}
+<link rel="alternate" hreflang="{{ .Language.Locale }}" href="{{ .Permalink }}">
+{{ end }}
+<style>
+  :root {
+    color-scheme: light dark;
+    --font-main: Verdana, system-ui, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+    --font-secondary: var(--font-main);
+    --link-color: #155d9f;
+    --muted: #686868;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --link-color: #8ccbea; --muted: #a5bdc3; --visited-color: #cab5fa; }
+  }
+  .title h2 { font-size: 1.6rem; letter-spacing: -.045em; margin: 1rem 0 .5rem; }
+  .title span { color: var(--link-color); }
+  nav { display: flex; gap: 1rem; align-items: baseline; }
+  nav a { margin: 0; }
+  nav [aria-current] { text-decoration: underline; text-underline-offset: .25em; }
+  .switch { margin-left: auto; }
+  main { margin-top: 2rem; line-height: 1.7; }
+  :lang(zh) main { line-height: 1.85; }
+  main a { text-decoration: underline; text-underline-offset: .15em; }
+  main img { display: block; height: auto; margin: 1.5rem auto; }
+  main h1 { font-size: 1.8rem; line-height: 1.3; margin-bottom: 0; }
+  time, footer { color: var(--muted); }
+  footer { font-size: .85rem; }
+  ul.blog-posts li { margin-bottom: .65rem; gap: .5rem; }
+  ul.blog-posts li span { flex-basis: 145px; }
+  @media (max-width: 520px) {
+    ul.blog-posts li { display: block; }
+    ul.blog-posts li span { display: block; }
+  }
+</style>

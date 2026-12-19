@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+version=0.172.4
+digest=e7a5c3373338eea0dad89f13a612ea2885cf60b25d72f33ce772f4a6f9a82a14
+[ "$(uname -sm)" = 'Linux x86_64' ] || { echo "Install Hugo $version for your platform."; exit 1; }
+mkdir -p .tools
+cd .tools
+curl -fsSL --retry 3 "https://github.com/gohugoio/hugo/releases/download/v${version}/hugo_${version}_linux-amd64.tar.gz" -o hugo.tar.gz
+echo "$digest  hugo.tar.gz" | sha256sum -c -
+tar -xzf hugo.tar.gz hugo
+./hugo version

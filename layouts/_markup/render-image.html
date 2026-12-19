@@ -1,0 +1,11 @@
+{{- $src := .Destination -}}
+{{- if strings.HasPrefix $src "images/" -}}
+  {{- $path := path.Join "photos" (path.Base .Page.File.Dir) $src -}}
+  {{- with resources.Get $path -}}
+    <img src="{{ .RelPermalink }}" width="{{ .Width }}" height="{{ .Height }}" alt="{{ $.PlainText }}" loading="lazy"{{ with $.Title }} title="{{ . }}"{{ end }}>
+  {{- else -}}
+    {{- errorf "Missing image %s in %s. Run ./blog optimize." $src .Page.File.Path -}}
+  {{- end -}}
+{{- else -}}
+  <img src="{{ $src }}" alt="{{ .PlainText }}" loading="lazy"{{ with .Title }} title="{{ . }}"{{ end }}>
+{{- end -}}

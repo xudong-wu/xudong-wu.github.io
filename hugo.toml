@@ -1,0 +1,38 @@
+baseURL = 'https://xudong-wu.github.io/'
+title = 'xudo.ng'
+theme = 'hugo-bearblog'
+defaultContentLanguage = 'en'
+defaultContentLanguageInSubdir = true
+timeZone = 'Asia/Shanghai'
+hasCJKLanguage = true
+ignoreFiles = ['(?i)(^|/)originals(/|$)']
+disableKinds = ['taxonomy', 'term']
+
+[permalinks.page]
+blog = '/:contentbasename/'
+
+[languages.en]
+label = 'English'
+locale = 'en'
+weight = 1
+[languages.en.params]
+dateFormat = '02 Jan 2006'
+description = 'Notes and photos by Xudong Wu.'
+
+[languages.zh]
+label = '中文'
+locale = 'zh-CN'
+weight = 2
+[languages.zh.params]
+dateFormat = '2006年1月2日'
+description = 'Xudong Wu 的随笔和照片。'
+
+# Publish a single shared copy even for articles written in Chinese first.
+[[module.mounts]]
+source = 'content'
+target = 'content'
+files = ["*.md", "**/*.md"]
+[[module.mounts]]
+source = 'content/blog'
+target = 'assets/photos'
+files = ['*/images/*.webp']

@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""Local tools for writing, checking, and publishing the blog."""
+import argparse
+from datetime import datetime
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from zoneinfo import ZoneInfo
+
+import yaml
+
+ROOT = Path(__file__).resolve().parent
+os.chdir(ROOT)
+POSTS = Path('content/blog')
+TOOLS = ROOT / '.tools'
+TOOLS.mkdir(exist_ok=True)
+HUGO = str(TOOLS / 'hugo') if (TOOLS / 'hugo').exists() else 'hugo'
+os.environ['HUGO_CACHEDIR'] = str(TOOLS / 'cache')
+TODAY = datetime.now(ZoneInfo('Asia/Shanghai')).date()
+LANGS = ('en', 'zh')
+
+
+def run(*args, **kwargs):
+    subprocess.run(args, check=True, **kwargs)
+
+
+def git(*args):
+    return subprocess.check_output(['git', *args], text=True).strip()
+
+
+def folder(slug):
+    if not re.fullmatch('[a-z0-9]+(-[a-z0-9]+)*', slug) or slug in ('blog', 'tags', 'categories', '404'):
+        sys.exit('Choose a unique slug like trip-to-japan.')
+    return POSTS / slug
+
+
+def new(post):
+    if post.exists():
+        sys.exit(f'{post} already exists.')
+    for directory in ['originals', 'images']:
+        (post / directory).mkdir(parents=True)
+    for lang in LANGS:
+        article = post / f'index.{lang}.md'
+        article.write_text(f'---\ntitle: ""\ndate: {TODAY}\ndraft: true\n---\n\n')
+        print(article)
+
+
+def read(article):
+    header, sep, body = article.read_text().removeprefix('---\n').partition('\n---\n')
+    if not sep or not article.read_text().startswith('---\n'):
+        sys.exit(f'Expected YAML front matter in {article}')
+    return yaml.safe_load(header), body
+
+
+def optimize(post):
+    from PIL import Image, ImageOps
+    targets = set()
+    for source in sorted((post / 'originals').glob('*')):
+        if source.suffix.lower() not in ('.jpg', '.jpeg', '.png', '.webp'):
+            continue
+        if not re.fullmatch(r'[a-zA-Z0-9_-]+', source.stem):
+            sys.exit(f'Rename {source} using letters, digits, - and _.')
+        dest = post / 'images' / (source.stem + '.webp')
+        if dest in targets:
+            sys.exit(f'Two originals have the same name: {source.stem}')
+        targets.add(dest)
+        if dest.exists() and dest.stat().st_mtime_ns >= source.stat().st_mtime_ns:
+            continue
+        dest.parent.mkdir(exist_ok=True)
+        with Image.open(source) as image:
+            image = ImageOps.exif_transpose(image)
+            image.thumbnail((1920, 1920), Image.Resampling.LANCZOS)
+            image = image.convert('RGBA' if image.has_transparency_data else 'RGB')
+            image.info.clear()
+            image.save(dest, 'WEBP', quality=82, method=5)
+        print(f'{dest} ({dest.stat().st_size / 1024:.0f} KiB)')
+
+
+def build(source, target, drafts=False):
+    run(HUGO, '--destination', target, '--panicOnWarning', '--printPathWarnings',
+        *(['--buildDrafts', '--buildFuture'] if drafts else []), cwd=source)
+    run(sys.executable, 'scripts/check.py', target)
+    size = sum(p.stat().st_size for p in target.rglob('*') if p.is_file())
+    print(f'Build size: {size / 1_000_000:.2f} MB')
+    if size > 1_000_000_000:
+        sys.exit('Site exceeds GitHub Pages size limit.')
+
+
+def publish(post, langs, dry_run):
+    if git('branch', '--show-current') != 'main' or git('diff', '--cached', '--name-only'):
+        sys.exit('Use main with an empty staging area.')
+    optimize(post)
+    articles = {}
+    photos = set()
+    for lang in langs:
+        article = post / f'index.{lang}.md'
+        if not article.is_file():
+            sys.exit(f'Missing {article}')
+        meta, body = read(article)
+        if not str(meta.get('title') or '').strip() or not body.strip():
+            sys.exit(f'Add a title and text to {article}, or select one language with --lang en or --lang zh.')
+        if not meta.get('date'):
+            sys.exit(f'Add a date to {article}.')
+        header, _, _ = article.read_text().partition('\n---\n')
+        articles[article] = re.sub(r'(?m)^draft: *true *$', 'draft: false', header) + '\n---\n' + body
+        for image in (post / 'images').glob('*.webp'):
+            if f'images/{image.name}' in body:
+                photos.add(image)
+
+    paths = [*articles, *sorted(photos)]
+    print('Files selected for publication:', *paths, sep='\n  ')
+    with tempfile.TemporaryDirectory(dir=TOOLS) as tmp:
+        # Build from the Git index plus just the selected article files.
+        source = Path(tmp) / 'source'
+        run('git', 'checkout-index', '--all', f'--prefix={source}/')
+        (source / post / 'images').mkdir(parents=True, exist_ok=True)
+        for path, text in articles.items():
+            (source / path).write_text(text)
+        for path in photos:
+            shutil.copyfile(path, source / path)
+        site = Path(tmp) / 'site'
+        build(source, site)
+        for lang in langs:
+            if not (site / lang / post.name / 'index.html').is_file():
+                sys.exit(f'{lang} article missing. Check date, draft, and permalink.')
+    if dry_run:
+        return
+    for path, text in articles.items():
+        path.write_text(text)
+    run('git', 'add', '-f', '--', *paths)
+    run('git', 'commit', '-m', f'Publish {post.name} ({", ".join(langs)})')
+    run('git', 'push', 'origin', 'main')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest='command', required=True)
+    commands.add_parser('new').add_argument('slug')
+    commands.add_parser('optimize').add_argument('slug', nargs='?')
+    for cmd in ('preview', 'check', 'drafts', 'stats'):
+        commands.add_parser(cmd)
+    pub = commands.add_parser('publish')
+    pub.add_argument('slug')
+    pub.add_argument('--lang', choices=LANGS)
+    pub.add_argument('--dry-run', action='store_true', help='test publication without editing articles, committing or pushing')
+    opts = parser.parse_args()
+    if opts.command == 'new':
+        new(folder(opts.slug))
+    elif opts.command == 'optimize':
+        for post in [folder(opts.slug)] if opts.slug else POSTS.iterdir():
+            if post.is_dir():
+                optimize(post)
+    elif opts.command == 'preview':
+        os.execlp(HUGO, HUGO, 'server', '--bind', '127.0.0.1', '--baseURL', 'http://127.0.0.1:1313/', '--buildDrafts', '--buildFuture')
+    elif opts.command == 'drafts':
+        for article in sorted(POSTS.glob('*/index.*.md')):
+            if read(article)[0].get('draft'):
+                print(article)
+    elif opts.command == 'publish':
+        publish(folder(opts.slug), [opts.lang] if opts.lang else LANGS, opts.dry_run)
+    else:
+        with tempfile.TemporaryDirectory(dir=TOOLS) as tmp:
+            build(ROOT, Path(tmp) / 'site', opts.command == 'check')
+        if opts.command == 'stats':
+            run('git', 'count-objects', '-vH')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except subprocess.CalledProcessError as exc:
+        sys.exit(exc.returncode)

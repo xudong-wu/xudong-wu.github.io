@@ -1,0 +1,8 @@
+/.tools/
+/public/
+/resources/
+/.hugo_build.lock
+/content/blog/*/
+**/originals/
+__pycache__/
+.DS_Store

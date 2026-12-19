@@ -1,0 +1,12 @@
+{{ define "main" }}
+  <ul class="blog-posts">
+    {{ range .RegularPages.ByDate.Reverse }}
+    <li>
+      <span><time datetime="{{ .Date.Format "2006-01-02" }}">{{ .Date.Format site.Params.dateFormat }}</time></span>
+      <a href="{{ .RelPermalink }}">{{ .Title }}{{ if .Draft }} *{{ end }}</a>
+    </li>
+    {{ else }}
+    <li>{{ if eq site.Language.Lang "zh" }}还没有文章。{{ else }}No posts yet.{{ end }}</li>
+    {{ end }}
+  </ul>
+{{ end }}
