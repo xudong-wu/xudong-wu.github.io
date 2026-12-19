@@ -1,4 +1,4 @@
-baseURL = 'https://xudong-wu.github.io/'
+baseURL = 'https://xudo.ng/'
 title = 'xudo.ng'
 theme = 'hugo-bearblog'
 defaultContentLanguage = 'en'
